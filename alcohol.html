@@ -19,7 +19,7 @@
   <main class="tool-body">
     <section class="screen-lead">
       <h1>アルコール添加計算</h1>
-      <p>添加量、添加後数量、成分値を確認します。</p>
+      <p>添加量・添加後成分・添加前に必要なALCを計算します。</p>
     </section>
 
     <div class="wrapper">
@@ -38,6 +38,7 @@
           <button class="alcohol-sub-tab active" data-alcohol-mode="0" type="button"><span class="alcohol-sub-goal">添加量・添加後数量 を求める</span><span class="alcohol-sub-known">既知：現在成分 ／ 現在数量 ／ アルコール濃度 ／ 目標成分</span></button>
           <button class="alcohol-sub-tab" data-alcohol-mode="1" type="button"><span class="alcohol-sub-goal">添加前の必要数量 を求める</span><span class="alcohol-sub-known">既知：現在成分 ／ アルコール濃度 ／ 目標成分 ／ 目標数量</span></button>
           <button class="alcohol-sub-tab" data-alcohol-mode="2" type="button"><span class="alcohol-sub-goal">添加後の成分値・数量 を求める</span><span class="alcohol-sub-known">既知：現在成分 ／ 現在数量 ／ アルコール濃度 ／ 添加量</span></button>
+          <button class="alcohol-sub-tab" data-alcohol-mode="3" type="button"><span class="alcohol-sub-goal">添加前の必要ALC を求める</span><span class="alcohol-sub-known">既知：現在数量 ／ アルコール濃度 ／ 添加量 ／ 目標成分</span></button>
         </div>
 
         <section class="alcohol-panel" id="alcohol-panel-0" data-alcohol-panel="0">
@@ -110,6 +111,32 @@
           <div class="err" id="alcohol-error-2" hidden></div>
         </section>
 
+        <section class="alcohol-panel" id="alcohol-panel-3" data-alcohol-panel="3" hidden>
+          <p class="alcohol-panel-desc">添加する数量が決まっている場合、目標ALCを超えるために必要な添加前の醪ALCを逆算します。</p>
+          <div class="field-reset-row"><button class="back-btn reset-btn inline-reset-btn" data-alcohol-reset="3" type="button">入力値をリセット</button></div>
+          <div class="group"><div class="group-title">添加前（現在）</div>
+            <div class="alcohol-field-grid">
+              <label class="alcohol-field"><span>数量（現在）</span><div class="alcohol-input-wrap"><input id="alcohol-3-current-volume" inputmode="decimal" placeholder="例：3310" step="any" min="0" type="number"><span class="iunit">L</span></div></label>
+              <div class="alcohol-field is-readonly"><span>必要な醪ALC</span><span class="alcohol-hint">→ 計算で求まります</span></div>
+            </div>
+          </div>
+          <div class="group"><div class="group-title">添加するアルコール ／ 目標</div>
+            <div class="alcohol-field-grid">
+              <label class="alcohol-field"><span>添加アルコール濃度</span><div class="alcohol-input-wrap"><input id="alcohol-3-add-component" inputmode="decimal" placeholder="例：30" step="any" min="0" max="100" type="number"><span class="iunit">%</span></div></label>
+              <label class="alcohol-field"><span>添加量（全量）</span><div class="alcohol-input-wrap"><input id="alcohol-3-add-volume" inputmode="decimal" placeholder="例：208" step="any" min="0" type="number"><span class="iunit">L</span></div></label>
+              <label class="alcohol-field"><span>目標成分（添加後・超える値）</span><div class="alcohol-input-wrap"><input id="alcohol-3-target-component" inputmode="decimal" placeholder="例：18" step="any" min="0" max="100" type="number"><span class="iunit">%</span></div></label>
+            </div>
+          </div>
+          <div class="calc-help">自動更新 ／ 目標値と同じではなく、目標値を超える条件です。</div>
+          <section class="result-card" id="alcohol-result-3" hidden><div class="result-title">計算結果</div><div class="result-grid r2">
+            <div><div class="result-label">必要な醪ALC（理論境界・小数第4位まで）</div><div class="result-value"><span id="alcohol-3-required-component">—</span><span class="result-unit">%</span></div></div>
+            <div><div class="result-label">0.01％刻みで目標を超える最小ALC</div><div class="result-value"><span id="alcohol-3-min-component">—</span><span class="result-unit">%</span></div></div>
+            <div><div class="result-label">添加後の合計数量</div><div class="result-value"><span id="alcohol-3-total-volume">—</span><span class="result-unit">L</span></div></div>
+            <div><div class="result-label">最小ALC採用時の添加後成分（参考）</div><div class="result-value"><span id="alcohol-3-final-component">—</span><span class="result-unit">%</span></div></div>
+          </div><p class="alcohol-panel-desc">数量は単純加算です。体積収縮・分析誤差は考慮していません。表示の「最小ALC」は安全余裕を加えた値ではありません。</p></section>
+          <div class="err" id="alcohol-error-3" hidden></div>
+        </section>
+
         <section class="compact-tools-panel alcohol-action-panel" aria-label="アルコール添加計算の操作">
           <div class="inline-tools-title-row alcohol-action-title-row">
             <div class="inline-tools-title">アルコール添加計算の操作</div>
@@ -127,7 +154,7 @@
     </div>
   </main>
 
-  <script src="./assets/alcohol.js?v=20261029guard3"></script>
+  <script src="./assets/alcohol.js?v=20261123alc3"></script>
   <script src="./assets/theme.js?v=20260516dark1" defer></script>
 </body>
 </html>

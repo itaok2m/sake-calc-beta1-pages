@@ -34,7 +34,8 @@
       modes:[
         {value:'0', label:'添加量・添加後数量'},
         {value:'1', label:'添加前の必要数量'},
-        {value:'2', label:'添加後の成分値・数量'}
+        {value:'2', label:'添加後の成分値・数量'},
+        {value:'3', label:'添加前の必要ALC'}
       ]
     },
     ekisu: {

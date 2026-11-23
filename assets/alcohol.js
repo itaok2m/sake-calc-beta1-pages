@@ -9,13 +9,15 @@
   const formulas = [
     { main:'① 添加量 ＝ 現在数量 ×（目標成分 − 現在成分）÷（添加アルコール濃度 − 目標成分）', sub:'② 添加後数量 ＝ 現在数量 ＋ 添加量' },
     { main:'① 添加前数量 ＝ 目標数量 ×（添加アルコール濃度 − 目標成分）÷（添加アルコール濃度 − 現在成分）', sub:'② 添加量 ＝ 目標数量 − 添加前数量' },
-    { main:'① 添加後成分 ＝（現在数量 × 現在成分 ＋ 添加量 × アルコール濃度）÷ 添加後数量', sub:'② 添加後数量 ＝ 現在数量 ＋ 添加量' }
+    { main:'① 添加後成分 ＝（現在数量 × 現在成分 ＋ 添加量 × アルコール濃度）÷ 添加後数量', sub:'② 添加後数量 ＝ 現在数量 ＋ 添加量' },
+    { main:'① 添加前の必要ALC ＝｛目標成分 ×（現在数量 ＋ 添加量）− 添加アルコール濃度 × 添加量｝÷ 現在数量', sub:'② 0.01％刻みで目標値を超える最小ALCを表示（体積収縮は考慮しません）' }
   ];
 
   const modeLabels = [
     '添加量・添加後数量',
     '添加前の必要数量',
-    '添加後の成分値・数量'
+    '添加後の成分値・数量',
+    '添加前の必要ALC'
   ];
 
   let activeMode = 0;
@@ -155,6 +157,23 @@
     };
   }
 
+  function snapshotForMode3(cv, ac, av, tc, required, minimum, after, tv){
+    return {
+      mode:3,
+      modeLabel:modeLabels[3],
+      inputs:{ currentVolume:cv, addComponent:ac, addVolume:av, targetComponent:tc },
+      results:{ sourceVolume:cv, sourceComponent:minimum, requiredComponent:required,
+        targetVolume:tv, targetComponent:after, addComponent:ac, addVolume:av },
+      inputRows:[
+        { label:'添加前（現在）', values:[{label:'数量', value:truncatedFixed(cv, 2) + 'L'}] },
+        { label:'添加するアルコール ／ 目標', values:[{label:'添加アルコール濃度', value:truncatedFixed(ac, 2)}, {label:'添加量', value:truncatedFixed(av, 2) + 'L'}, {label:'目標成分（超過条件）', value:truncatedFixed(tc, 2)}] }
+      ],
+      resultRows:[
+        { label:'計算結果', values:[{label:'必要ALC（理論境界・小数第4位まで）', value:truncatedFixed(required, 4) + '%'}, {label:'0.01％刻みの最小ALC', value:minimum.toFixed(2) + '%'}, {label:'添加後の合計数量', value:truncatedFixed(tv, 2) + 'L'}, {label:'最小ALC採用時の添加後成分（参考）', value:truncatedFixed(after, 4) + '%'}] }
+      ]
+    };
+  }
+
   // アルコール度数は体積百分率。どの方式でも現実に存在しない入力を計算へ渡さない。
   function invalidAlcoholPercent(values){
     return values.some(value => value < 0 || value > 100);
@@ -211,10 +230,43 @@
     updateCandidateButton();
   }
 
+  function calcMode3(){
+    const cv = readNumber('alcohol-3-current-volume');
+    const ac = readNumber('alcohol-3-add-component');
+    const av = readNumber('alcohol-3-add-volume');
+    const tc = readNumber('alcohol-3-target-component');
+    if([cv, ac, av, tc].some(value => !Number.isFinite(value))) return clearResult(3);
+    if(invalidAlcoholPercent([ac, tc])) return showError(3, 'アルコール度数・添加アルコール濃度は0～100％で入力してください。');
+    if(cv <= 0 || av < 0) return showError(3, '醪数量は0より大きく、添加量は0以上で入力してください。');
+    const tv = cv + av;
+    if(!Number.isFinite(tv) || tv <= 0) return showError(3, '合計数量を計算できません。数量を確認してください。');
+    const required = (tc * tv - ac * av) / cv;
+    if(!Number.isFinite(required)) return showError(3, '計算できません。入力値の桁を確認してください。');
+    // 「超える」は「以上」ではない。境界と一致する場合も0.01％上を採用する。
+    // 浮動小数点の極小誤差を除き、0.01％刻みの候補を正しい側へ判定する。
+    let centi = Math.floor(required * 100 + 1e-9) + 1;
+    if(centi < 0) centi = 0;
+    if(centi > 10000) return showError(3, 'この条件では、醪ALCが100％以下の範囲で目標成分を超えることはできません。');
+    // 丸めによって「超える」条件を満たさない表示を防ぐ。
+    while(centi <= 10000 && ((cv * (centi / 100) + av * ac) / tv) <= tc){ centi += 1; }
+    if(centi > 10000) return showError(3, 'この条件では、醪ALCが100％以下の範囲で目標成分を超えることはできません。');
+    const minimum = centi / 100;
+    const after = (cv * minimum + av * ac) / tv;
+    latestValidSnapshot = snapshotForMode3(cv, ac, av, tc, required, minimum, after, tv);
+    showResult(3, {
+      'alcohol-3-required-component':truncatedFixed(required, 4),
+      'alcohol-3-min-component':minimum.toFixed(2),
+      'alcohol-3-total-volume':truncatedFixed(tv, 2),
+      'alcohol-3-final-component':truncatedFixed(after, 4)
+    });
+    updateCandidateButton();
+  }
+
   function calculateActiveMode(){
     if(activeMode === 0) return calcMode0();
     if(activeMode === 1) return calcMode1();
-    return calcMode2();
+    if(activeMode === 2) return calcMode2();
+    return calcMode3();
   }
 
   function collectDraftInputs(){
@@ -255,7 +307,7 @@
 
   function normalizeMode(mode){
     const n = Number(mode);
-    return [0,1,2].includes(n) ? n : 0;
+    return [0,1,2,3].includes(n) ? n : 0;
   }
 
   function setMode(mode, options){
@@ -322,7 +374,7 @@
         { label:'添加量', value:truncatedFixed(r.addVolume, 2) + 'L' },
         { label:'添加前必要量', value:truncatedFixed(r.sourceVolume, 2) + 'L' }
       ], 30));
-    }else{
+    }else if(activeMode === 2){
       items.push(createCandidate('source', '添加前', '添加前（現在量）', i.currentVolume, i.currentComponent, [
         { label:'成分', value:truncatedFixed(i.currentComponent, 2) },
         { label:'数量', value:truncatedFixed(i.currentVolume, 2) + 'L' }
@@ -330,6 +382,19 @@
       items.push(createCandidate('primary', '添加後', '添加後（合計数量）', r.targetVolume, r.targetComponent, [
         { label:'添加後成分', value:truncatedFixed(r.targetComponent, 2) },
         { label:'添加アルコール濃度', value:truncatedFixed(i.addComponent, 2) },
+        { label:'添加量', value:truncatedFixed(i.addVolume, 2) + 'L' },
+        { label:'添加前数量', value:truncatedFixed(i.currentVolume, 2) + 'L' }
+      ], 30));
+    }else if(activeMode === 3){
+      // この方式の添加前ALCは実測値ではなく、目標超過に必要な仮定値。
+      items.push(createCandidate('source', '添加前', '添加前（必要ALCの仮定）', i.currentVolume, r.sourceComponent, [
+        { label:'必要醪ALC（0.01％刻み）', value:r.sourceComponent.toFixed(2) + '%' },
+        { label:'数量', value:truncatedFixed(i.currentVolume, 2) + 'L' }
+      ], 10));
+      items.push(createCandidate('primary', '添加後', '添加後（合計数量・仮定計算）', r.targetVolume, r.targetComponent, [
+        { label:'目標成分（超過条件）', value:truncatedFixed(i.targetComponent, 2) + '%' },
+        { label:'添加後の計算成分（参考）', value:truncatedFixed(r.targetComponent, 4) + '%' },
+        { label:'添加アルコール濃度', value:truncatedFixed(i.addComponent, 2) + '%' },
         { label:'添加量', value:truncatedFixed(i.addVolume, 2) + 'L' },
         { label:'添加前数量', value:truncatedFixed(i.currentVolume, 2) + 'L' }
       ], 30));
