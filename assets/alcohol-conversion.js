@@ -64,7 +64,9 @@
   // 2026-06-04 kisamanual1: 器差補正の自動選択を停止し、人間が候補を選ぶまで補正後示度を出さないようにする。
 
   function safeGet(key){ try { return localStorage.getItem(key); } catch(_err){ return ''; } }
-  function safeSet(key, value){ try { localStorage.setItem(key, value); } catch(_err){} }
+  function safeSet(key, value){
+    try { localStorage.setItem(key, value); return true; } catch(_err){ return false; }
+  }
   function safeRemove(key){ try { localStorage.removeItem(key); } catch(_err){} }
   function cloneDefaults(){ return JSON.parse(JSON.stringify(DEFAULT_HYDROMETERS)); }
   function cloneHydrometers(list){ return JSON.parse(JSON.stringify(Array.isArray(list) ? list : [])); }
@@ -149,11 +151,6 @@
     safeSet(STORAGE_KEYS.hydrometers, JSON.stringify(defaults));
     return defaults;
   }
-  function saveHydrometers(options){
-    hydrometers = normalizeHydrometers(hydrometers);
-    if (!hydrometers.length) hydrometers = cloneDefaults();
-    if (!options || options.persist !== false) safeSet(STORAGE_KEYS.hydrometers, JSON.stringify(hydrometers));
-  }
   function loadStoredHydrometers(){
     const raw = safeGet(STORAGE_KEYS.hydrometers);
     if (!raw) return cloneDefaults();
@@ -167,12 +164,11 @@
   function saveHydrometerBackup(reason, list){
     const normalized = normalizeHydrometers(cloneHydrometers(list));
     if (!normalized.length) return false;
-    safeSet(STORAGE_KEYS.hydrometerBackup, JSON.stringify({
+    return safeSet(STORAGE_KEYS.hydrometerBackup, JSON.stringify({
       createdAt: nowStamp(),
       reason: reason || '登録前',
       hydrometers: normalized
     }));
-    return true;
   }
   function loadHydrometerBackup(){
     const raw = safeGet(STORAGE_KEYS.hydrometerBackup);
@@ -631,9 +627,19 @@
   }
   function applyTxtHydrometers(){
     if (!txtReviewMode || !txtPendingHydrometers.length) { setTxtStatus('登録する読み込み内容がありません。', 'error'); return; }
-    saveHydrometerBackup(txtReviewSource || '.txt登録前', loadStoredHydrometers());
-    hydrometers = cloneHydrometers(txtPendingHydrometers);
-    saveHydrometers();
+    const previousBackup = safeGet(STORAGE_KEYS.hydrometerBackup);
+    if (!saveHydrometerBackup(txtReviewSource || '.txt登録前', loadStoredHydrometers())) {
+      setTxtStatus('変更前の設定を保存できませんでした。端末の保存設定を確認してください。', 'error');
+      return;
+    }
+    const next = cloneHydrometers(txtPendingHydrometers);
+    if (!safeSet(STORAGE_KEYS.hydrometers, JSON.stringify(next))) {
+      if (previousBackup) safeSet(STORAGE_KEYS.hydrometerBackup, previousBackup);
+      else safeRemove(STORAGE_KEYS.hydrometerBackup);
+      setTxtStatus('設定を登録できませんでした。端末の保存設定を確認してください。', 'error');
+      return;
+    }
+    hydrometers = next;
     txtPendingHydrometers = [];
     setTxtReviewMode(false, '');
     renderTxtPreview([]);
@@ -646,8 +652,12 @@
   function restoreBackupHydrometers(){
     const backup = loadHydrometerBackup();
     if (!backup) { setTxtStatus('変更前の登録内容がまだありません。', 'error'); return; }
-    hydrometers = cloneHydrometers(backup.hydrometers);
-    saveHydrometers();
+    const next = cloneHydrometers(backup.hydrometers);
+    if (!safeSet(STORAGE_KEYS.hydrometers, JSON.stringify(next))) {
+      setTxtStatus('変更前の設定に戻せませんでした。端末の保存設定を確認してください。', 'error');
+      return;
+    }
+    hydrometers = next;
     txtPendingHydrometers = [];
     setTxtReviewMode(false, '');
     renderTxtPreview([]);
@@ -689,9 +699,7 @@
       activeCandidateKey = '';
       updateAll();
     });
-    el.reading.addEventListener('change', updateAll);
     el.temp.addEventListener('input', updateAll);
-    el.temp.addEventListener('change', updateAll);
     if (el.kisa && el.kisa.type !== 'hidden') {
       el.kisa.addEventListener('input', () => { manualKisaTouched = true; activeCandidateKey = ''; updateAll(); });
       el.kisa.addEventListener('change', updateAll);
@@ -711,9 +719,6 @@
     if (el.editor) el.editor.addEventListener('toggle', saveUiState);
   }
   function init(){
-    hydrometers = normalizeHydrometers(hydrometers);
-    if (!hydrometers.length) hydrometers = cloneDefaults();
-    saveHydrometers();
     populateHydrometerOptions();
     restoreInputs();
     setTxtReviewMode(false, '');

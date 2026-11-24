@@ -38,9 +38,7 @@
     const num = Number(value);
     const digits = Math.max(0, Math.min(4, Number(decimals) || 0));
     if(!Number.isFinite(num)) return '';
-    const scale = 10 ** digits;
-    const out = num >= 0 ? Math.trunc(num * scale) / scale : Math.ceil(num * scale) / scale;
-    return out.toFixed(digits);
+    return window.SakeCalcNumber.truncateFixed(num, digits);
   }
   function showResult(mode, values){
     const result = $('suion-result-' + mode);

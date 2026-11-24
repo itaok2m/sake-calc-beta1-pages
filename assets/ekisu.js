@@ -20,9 +20,7 @@
   function formatSigned(value){ return (value >= 0 ? '+' : '') + value.toFixed(1); }
   function truncatedFixed(value, digits){
     if(!Number.isFinite(value)) return '—';
-    const factor = Math.pow(10, digits || 0);
-    const truncated = value >= 0 ? Math.floor(value * factor) / factor : Math.ceil(value * factor) / factor;
-    return truncated.toFixed(digits || 0);
+    return window.SakeCalcNumber.truncateFixed(value, digits || 0);
   }
   function formatJst(date){
     try{
@@ -125,6 +123,10 @@
     }
     const alcoholFloor = Math.floor(alcohol);
     const dev = alcohol - alcoholFloor;
+    if(!Number.isFinite(sakeMeter) || sakeMeter <= -1443){
+      showError('この日本酒度・ボーメ度では比重を計算できません。入力値を確認してください。');
+      return;
+    }
     const density = densityFromSakeMeter(sakeMeter);
     const d0 = ED[alcoholFloor];
     const d1 = ED[alcoholFloor + 1] !== undefined ? ED[alcoholFloor + 1] : ED[alcoholFloor];
@@ -134,6 +136,10 @@
     }
     const extract = extractDevRaw(d1, d0, density, dev);
     const originalExtract = originalExtractDevRaw(d1, d0, density, alcoholFloor, dev);
+    if(!Number.isFinite(extract) || !Number.isFinite(originalExtract) || density <= 0){
+      showError('エキス分を計算できません。日本酒度・ボーメ度を確認してください。');
+      return;
+    }
     setText('ekisu-extract', truncatedFixed(extract, 2));
     setText('ekisu-original-extract', truncatedFixed(originalExtract, 2));
     if(baumeUsed){

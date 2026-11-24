@@ -1,7 +1,7 @@
 (function(){
   'use strict';
 
-  const TM2_CANDIDATE_KEY = 'sakeCalc.htmlSplit.tm2Candidate.v2.session';
+  const TM2_CANDIDATE_KEY = window.SakeCalcTm2Draft.key;
   const HISTORY_KEY = 'sakeCalc.htmlSplit.alcohol.history.v1';
   const HISTORY_RESTORE_KEY = 'sakeCalc.htmlSplit.alcohol.history.restore.v1';
   const DRAFT_KEY = 'sakeCalc.htmlSplit.alcohol.inputDraft.v1';
@@ -36,8 +36,7 @@
     const num = Number(value);
     const digits = Math.max(0, Math.min(4, Number(decimals) || 0));
     if(!Number.isFinite(num)) return '';
-    const scale = 10 ** digits;
-    return (Math.trunc(num * scale) / scale).toFixed(digits);
+    return window.SakeCalcNumber.truncateFixed(num, digits);
   }
 
   function formatJst(date){
@@ -300,6 +299,7 @@
   }
 
   function resetModeInputs(mode){
+    window.SakeCalcTm2Draft.clearForSource('alcohol');
     document.querySelectorAll('#alcohol-panel-' + mode + ' input').forEach(input => { input.value = ''; });
     clearResult(mode);
     saveInputDraft();
@@ -311,7 +311,9 @@
   }
 
   function setMode(mode, options){
-    activeMode = normalizeMode(mode);
+    const nextMode = normalizeMode(mode);
+    if(!options?.skipSave && nextMode !== activeMode) window.SakeCalcTm2Draft.clearForSource('alcohol');
+    activeMode = nextMode;
     document.querySelectorAll('[data-alcohol-mode]').forEach(button => {
       button.classList.toggle('active', Number(button.getAttribute('data-alcohol-mode')) === activeMode);
     });
@@ -532,6 +534,7 @@
   function restoreHistoryItem(id){
     const item = loadHistoryItems().find(entry => entry.id === id);
     if(!item) return;
+    window.SakeCalcTm2Draft.clearForSource('alcohol');
     setMode(item.mode, {skipSave:true});
     Object.keys(item.fieldValues || {}).forEach(fieldId => { const el = $(fieldId); if(el) el.value = item.fieldValues[fieldId]; });
     calculateActiveMode();
@@ -549,6 +552,7 @@
       item = JSON.parse(raw);
     }catch(_err){ return; }
     if(!item || !item.fieldValues) return;
+    window.SakeCalcTm2Draft.clearForSource('alcohol');
     setMode(normalizeMode(item.mode), {skipSave:true});
     Object.keys(item.fieldValues || {}).forEach(fieldId => {
       const el = $(fieldId);
@@ -617,6 +621,7 @@
     });
     document.querySelectorAll('input[id^="alcohol-"]').forEach(input => {
       input.addEventListener('input', () => {
+        window.SakeCalcTm2Draft.clearForSource('alcohol');
         calculateActiveMode();
         saveInputDraft();
       });

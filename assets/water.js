@@ -1,7 +1,7 @@
 (function(){
   'use strict';
 
-  const TM2_CANDIDATE_KEY = 'sakeCalc.htmlSplit.tm2Candidate.v2.session';
+  const TM2_CANDIDATE_KEY = window.SakeCalcTm2Draft.key;
   const HISTORY_KEY = 'sakeCalc.htmlSplit.water.history.v1';
   const HISTORY_RESTORE_KEY = 'sakeCalc.htmlSplit.water.history.restore.v1';
   const DRAFT_KEY = 'sakeCalc.htmlSplit.water.inputDraft.v1';
@@ -36,8 +36,7 @@
     const num = Number(value);
     const digits = Math.max(0, Math.min(4, Number(decimals) || 0));
     if(!Number.isFinite(num)) return '';
-    const scale = 10 ** digits;
-    return (Math.trunc(num * scale) / scale).toFixed(digits);
+    return window.SakeCalcNumber.truncateFixed(num, digits);
   }
 
   function formatJst(date){
@@ -185,21 +184,29 @@
     };
   }
 
+  function validateComponents(mode, ...values){
+    if(values.every(value => value >= 0 && value <= 100)) return true;
+    showError(mode, '成分は0～100％で入力してください。');
+    return false;
+  }
+
   function calcMode0(){
     const cc = readNumber('water-0-current-component');
     const cv = readNumber('water-0-current-volume');
     const tc = readNumber('water-0-target-component');
     if([cc, cv, tc].some(value => !Number.isFinite(value))) return clearResult(0);
+    if(!validateComponents(0, cc, tc)) return;
     if(cv <= 0) return showError(0, '数量は0より大きい値を入力してください。');
     if(tc === 0) return showError(0, '目標成分に 0 は入力できません（0 除算になります）。');
-    const tv = cc * cv / tc;
+    if(tc > cc) return showError(0, '目標成分が現在成分より大きい場合、水を加えて薄めることはできません。');
+    const tv = cv * (cc / tc);
+    if(!Number.isFinite(tv)) return showError(0, '計算できません。入力値の桁を確認してください。');
     const wv = tv - cv;
     if(tc === cc){
       latestValidSnapshot = snapshotForMode0(cc, cv, tc, cv, 0);
       showResult(0, {'water-0-water-volume':'0.00', 'water-0-total-volume':truncatedFixed(cv, 2)});
       return updateCandidateButton();
     }
-    if(wv < 0) return showError(0, '割水量がマイナスになりました。目標成分が現在成分より大きい場合、水を加えて薄めることはできません。');
     latestValidSnapshot = snapshotForMode0(cc, cv, tc, tv, wv);
     showResult(0, {'water-0-water-volume':truncatedFixed(wv, 2), 'water-0-total-volume':truncatedFixed(tv, 2)});
     updateCandidateButton();
@@ -210,15 +217,16 @@
     const tc = readNumber('water-1-target-component');
     const tv = readNumber('water-1-target-volume');
     if([cc, tc, tv].some(value => !Number.isFinite(value))) return clearResult(1);
+    if(!validateComponents(1, cc, tc)) return;
     if(tv <= 0 || cc === 0) return showError(1, '数量・成分に正しい数値を入力してください。');
-    const cv = tc * tv / cc;
+    if(tc > cc) return showError(1, '目標成分は現在成分以下にしてください。');
+    const cv = tv * (tc / cc);
     const wv = tv - cv;
     if(tc === cc){
       latestValidSnapshot = snapshotForMode1(cc, tc, tv, tv, 0);
       showResult(1, {'water-1-current-volume':truncatedFixed(tv, 2), 'water-1-water-volume':'0.00'});
       return updateCandidateButton();
     }
-    if(wv < 0) return showError(1, '割水量がマイナスになりました。入力値を確認してください。');
     latestValidSnapshot = snapshotForMode1(cc, tc, tv, cv, wv);
     showResult(1, {'water-1-current-volume':truncatedFixed(cv, 2), 'water-1-water-volume':truncatedFixed(wv, 2)});
     updateCandidateButton();
@@ -229,9 +237,14 @@
     const tc = readNumber('water-2-target-component');
     const tv = readNumber('water-2-target-volume');
     if([cv, tc, tv].some(value => !Number.isFinite(value))) return clearResult(2);
+    if(!validateComponents(2, tc)) return;
     if(tv <= 0 || cv <= 0) return showError(2, '数量は0より大きい値を入力してください。');
     if(cv > tv) return showError(2, '現在数量は目標数量以下にしてください。');
-    const cc = tc * tv / cv;
+    const required = tc * tv / cv;
+    if(!Number.isFinite(required) || required > 100 + 100 * Number.EPSILON){
+      return showError(2, '必要な割水前の成分が100％を超えます。目標成分と数量を確認してください。');
+    }
+    const cc = Math.min(required, 100);
     const wv = tv - cv;
     latestValidSnapshot = snapshotForMode2(cv, tc, tv, cc, wv);
     showResult(2, {'water-2-current-component':truncatedFixed(cc, 2), 'water-2-water-volume':truncatedFixed(wv, 2)});
@@ -243,9 +256,10 @@
     const cv = readNumber('water-3-current-volume');
     const tv = readNumber('water-3-target-volume');
     if([cc, cv, tv].some(value => !Number.isFinite(value))) return clearResult(3);
+    if(!validateComponents(3, cc)) return;
     if(cv <= 0) return showError(3, '数量は0より大きい値を入力してください。');
     if(tv < cv) return showError(3, '目標数量は現在数量以上の値にしてください。');
-    const tc = cc * cv / tv;
+    const tc = cc * (cv / tv);
     const wv = tv - cv;
     latestValidSnapshot = snapshotForMode3(cc, cv, tv, tc, wv);
     showResult(3, {'water-3-target-component':truncatedFixed(tc, 2), 'water-3-water-volume':truncatedFixed(wv, 2)});
@@ -290,6 +304,7 @@
   }
 
   function resetModeInputs(mode){
+    window.SakeCalcTm2Draft.clearForSource('water');
     document.querySelectorAll('#water-panel-' + mode + ' input').forEach(input => { input.value = ''; });
     clearResult(mode);
     saveInputDraft();
@@ -301,7 +316,9 @@
   }
 
   function setMode(mode, options){
-    activeMode = normalizeMode(mode);
+    const nextMode = normalizeMode(mode);
+    if(!options?.skipSave && nextMode !== activeMode) window.SakeCalcTm2Draft.clearForSource('water');
+    activeMode = nextMode;
     document.querySelectorAll('[data-water-mode]').forEach(button => {
       button.classList.toggle('active', Number(button.getAttribute('data-water-mode')) === activeMode);
     });
@@ -517,6 +534,7 @@
   function restoreHistoryItem(id){
     const item = loadHistoryItems().find(entry => entry.id === id);
     if(!item) return;
+    window.SakeCalcTm2Draft.clearForSource('water');
     setMode(item.mode, {skipSave:true});
     Object.keys(item.fieldValues || {}).forEach(fieldId => { const el = $(fieldId); if(el) el.value = item.fieldValues[fieldId]; });
     calculateActiveMode();
@@ -534,6 +552,7 @@
       item = JSON.parse(raw);
     }catch(_err){ return; }
     if(!item || !item.fieldValues) return;
+    window.SakeCalcTm2Draft.clearForSource('water');
     setMode(normalizeMode(item.mode), {skipSave:true});
     Object.keys(item.fieldValues || {}).forEach(fieldId => {
       const el = $(fieldId);
@@ -602,6 +621,7 @@
     });
     document.querySelectorAll('input[id^="water-"]').forEach(input => {
       input.addEventListener('input', () => {
+        window.SakeCalcTm2Draft.clearForSource('water');
         calculateActiveMode();
         saveInputDraft();
       });

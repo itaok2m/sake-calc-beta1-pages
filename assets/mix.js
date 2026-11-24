@@ -4,7 +4,7 @@
   const HISTORY_KEY = 'sakeCalc.htmlSplit.mix.history.v1';
   const RESTORE_KEY = 'sakeCalc.htmlSplit.mix.restore.v1';
   const DRAFT_KEY = 'sakeCalc.htmlSplit.mix.inputDraft.v1';
-  const TM2_CANDIDATE_KEY = 'sakeCalc.htmlSplit.tm2Candidate.v2.session';
+  const TM2_CANDIDATE_KEY = window.SakeCalcTm2Draft.key;
 
   const formulas = {
     2:{main:'① 合計数量   ＝ 数量① ＋ 数量②', sub:'② 混合後成分 ＝ ( 数量① × 成分① ＋ 数量② × 成分② ) ÷ 合計数量'},
@@ -34,8 +34,7 @@
     const num = Number(value);
     const digits = Math.max(0, Math.min(4, Number(decimals)||0));
     if(!Number.isFinite(num)) return '';
-    const scale = 10 ** digits;
-    return (Math.trunc(num * scale) / scale).toFixed(digits);
+    return window.SakeCalcNumber.truncateFixed(num, digits);
   }
 
   function formatJst(date){
@@ -93,6 +92,9 @@
       return { error:'少なくとも1つの数量を入力してください。' };
     }
     const weightedSum = pairs.reduce((sum,item)=>sum+(item.volume*item.component),0);
+    if(!Number.isFinite(totalVolume) || !Number.isFinite(weightedSum)){
+      return { error:'計算できません。入力値の桁を確認してください。' };
+    }
     return { totalVolume, mixedComponent: weightedSum / totalVolume };
   }
 
@@ -120,7 +122,7 @@
     const box = $('mix-cumulative-box');
     const list = $('mix-cumulative-list');
     if(!box || !list) return [];
-    const rows = buildCumulativeRows(pairs);
+    const rows = pairs && buildCumulativeRows(pairs);
     if(!rows || !rows.length){
       box.hidden = true;
       list.innerHTML = '';
@@ -472,6 +474,7 @@
 
   function applyRestorePayload(payload){
     if(!payload || !Array.isArray(payload.inputs)) return;
+    window.SakeCalcTm2Draft.clearForSource('mix');
     const nextMode = Math.min(5, Math.max(2, Number(payload.mode)||2));
     setMixMode(nextMode);
     payload.inputs.forEach(item => {
@@ -504,13 +507,13 @@
     if(result === null){
       clearError();
       setHidden('mix-result', true);
-      renderCumulative(pairs);
+      renderCumulative(null);
       latestValidSnapshot = null;
       updateSaveButton();
       return;
     }
     if(result.error){
-      renderCumulative(pairs);
+      renderCumulative(null);
       showError(result.error);
       return;
     }
@@ -565,6 +568,7 @@
   }
 
   function resetInputs(){
+    window.SakeCalcTm2Draft.clearForSource('mix');
     document.querySelectorAll('#mix-body input').forEach(input => { input.value = ''; });
     clearError();
     setHidden('mix-result', true);
@@ -580,10 +584,20 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-mix-mode]').forEach(button => {
-      button.addEventListener('click', () => setMixMode(button.getAttribute('data-mix-mode')));
+      button.addEventListener('click', () => {
+        const mode = Number(button.getAttribute('data-mix-mode'));
+        if(mode !== mixMode) window.SakeCalcTm2Draft.clearForSource('mix');
+        setMixMode(mode);
+      });
     });
     document.querySelectorAll('#mix-body input').forEach(input => {
-      input.addEventListener('input', () => { setHistoryStatus(''); setTm2CandidateStatus(''); calculate(); writeInputDraft(); });
+      input.addEventListener('input', () => {
+        window.SakeCalcTm2Draft.clearForSource('mix');
+        setHistoryStatus('');
+        setTm2CandidateStatus('');
+        calculate();
+        writeInputDraft();
+      });
     });
     const details = $('mix-extra-details');
     if(details) details.addEventListener('toggle', () => { syncDetailsLabel(); writeInputDraft(); });

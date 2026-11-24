@@ -471,7 +471,7 @@
   const TM2_SCREEN_ID = 'tank2mm-screen';
   const TM2_HISTORY_ROLE_PARENT = 'tm2-parent';
   const TM2_HISTORY_ROLE_LIST = 'tm2-list';
-  const TM2_CANDIDATE_KEY = 'sakeCalc.htmlSplit.tm2Candidate.v2.session';
+  const TM2_CANDIDATE_KEY = window.SakeCalcTm2Draft.key;
   const TM2_SHARE_MEMO_KEY = 'sakeCalc.htmlSplit.tm2.shareMemo.v1';
   const TM2_URL_STATE_KEYS = [
     'screen','tm2return','tm2group','tm2tank','tm2mode','tm2gauge','tm2volume',
@@ -536,8 +536,7 @@
     }
     const num = Number(value);
     if(!Number.isFinite(num)) return '';
-    const scale = 10 ** decimals;
-    return (Math.trunc(num * scale) / scale).toFixed(decimals);
+    return window.SakeCalcNumber.truncateFixed(num, decimals);
   }
   function formatCandidateLiterDisplay(value){
     const text = formatLiterTruncatedText(value, 2);
@@ -587,6 +586,8 @@
     shareOpen:false
   };
   let incomingV2Draft = null;
+  let incomingV2DraftRaw = null;
+  let manualVolumeBeforeCandidate = null;
   function normalizeIncomingV2Draft(raw){
     if(!raw || typeof raw !== 'object') return null;
     if(String(raw.type || '') !== 'tank2mm-v2-draft') return null;
@@ -710,28 +711,54 @@
     el.setAttribute('aria-disabled', disabled ? 'true' : 'false');
   }
   function clearIncomingV2Draft(notify){
-    incomingV2Draft = null;
-    tm2SessionRemove(TM2_CANDIDATE_KEY);
-    renderIncomingV2Draft();
+    if(!tm2SessionRemove(TM2_CANDIDATE_KEY)){
+      tm2Toast('候補を消せませんでした。端末の保存設定を確認してください。');
+      return;
+    }
+    syncIncomingV2Draft();
     if(notify) tm2Toast('2mm表候補を消しました');
   }
+  function syncIncomingV2Draft(){
+    const raw = tm2SessionGet(TM2_CANDIDATE_KEY);
+    if(raw === incomingV2DraftRaw) return;
+    incomingV2DraftRaw = raw;
+    try{
+      incomingV2Draft = raw ? normalizeIncomingV2Draft(JSON.parse(raw)) : null;
+    }catch(_err){
+      incomingV2Draft = null;
+    }
+    if(manualVolumeBeforeCandidate !== null){
+      els.volumeInput.value = manualVolumeBeforeCandidate;
+      manualVolumeBeforeCandidate = null;
+      updateResult();
+      syncDocsLink(getSelectedTank());
+    }
+    renderIncomingV2Draft();
+  }
   function applyIncomingV2DraftCandidate(index){
-    const draft = normalizeIncomingV2Draft(incomingV2Draft);
+    syncIncomingV2Draft();
+    const draft = incomingV2Draft;
     const candidate = draft?.allowedPayload?.literCandidates?.[Number(index)];
     if(!candidate){ tm2Toast('使える2mm表候補がありません'); return; }
     const tank = getSelectedTank();
     if(!tank){ tm2GuideToast('未入力があります。先にタンクを選択してください。'); return; }
+    const value = getCandidateLiterInputValue(candidate);
+    const validation = validateVolumeInput(value, tank);
+    if(!validation.valid){
+      tm2GuideToast(validation.message || '使える2mm表候補がありません。');
+      return;
+    }
     if(els.listPanel && !els.listPanel.hidden) closeList({save:false});
+    if(manualVolumeBeforeCandidate === null) manualVolumeBeforeCandidate = els.volumeInput.value;
+    els.volumeInput.value = value;
     setMode('volume', {save:false});
-    els.volumeInput.value = getCandidateLiterInputValue(candidate);
-    updateResult();
-    saveTm2UiState({updateHistory:false});
-    tm2Toast('候補LをL入力欄へ入れ、換算結果を表示しました');
+    syncDocsLink(tank);
+    if(state.lastCalcDetail) tm2Toast('候補Lを一時的に入れ、換算結果を表示しました');
   }
   function receiveIncomingV2Draft(rawDraft, options={}){
-    incomingV2Draft = normalizeIncomingV2Draft(rawDraft);
-    if(incomingV2Draft) tm2SessionSet(TM2_CANDIDATE_KEY, JSON.stringify(rawDraft));
-    renderIncomingV2Draft();
+    if(!normalizeIncomingV2Draft(rawDraft)) return false;
+    if(!tm2SessionSet(TM2_CANDIDATE_KEY, JSON.stringify(rawDraft))) return false;
+    syncIncomingV2Draft();
     if(options.openShare !== true) setShareOpen(false, {save:false, updateHistory:false});
     if(els.listPanel && !els.listPanel.hidden) closeList({save:false});
     if(els.mainPanel) els.mainPanel.hidden = false;
@@ -761,9 +788,10 @@
   function buildTm2UiStateFromCurrent(overrides={}){
     const mode = normalizeTm2Mode(overrides.mode ?? state.mode);
     const gaugeValue = String(overrides.gaugeValue ?? (els.gaugeInput?.value || ''));
-    const volumeValue = String(overrides.volumeValue ?? (els.volumeInput?.value || ''));
-    const activeGauge = normalizeTm2GaugeValue(overrides.activeGauge ?? state.lastValidGauge);
-    const scrollTargetGauge = normalizeTm2GaugeValue(overrides.scrollTargetGauge ?? state.scrollTargetGauge ?? state.lastValidGauge);
+    const candidateActive = manualVolumeBeforeCandidate !== null && mode === 'volume';
+    const volumeValue = String(manualVolumeBeforeCandidate ?? overrides.volumeValue ?? (els.volumeInput?.value || ''));
+    const activeGauge = candidateActive ? '' : normalizeTm2GaugeValue(overrides.activeGauge ?? state.lastValidGauge);
+    const scrollTargetGauge = candidateActive ? '' : normalizeTm2GaugeValue(overrides.scrollTargetGauge ?? state.scrollTargetGauge ?? state.lastValidGauge);
     const groupKey = String((overrides.groupKey ?? overrides.selectedGroup ?? state.selectedGroup) || '');
     const tankNo = String((overrides.tankNo ?? overrides.selectedTankNo ?? state.selectedTankNo) || '');
     const listOpen = Object.prototype.hasOwnProperty.call(overrides, 'listOpen')
@@ -777,7 +805,7 @@
       groupKey,
       tankNo,
       mode,
-      inputValue: String((overrides.inputValue ?? (mode === 'volume' ? volumeValue : gaugeValue)) || ''),
+      inputValue: candidateActive ? volumeValue : String((overrides.inputValue ?? (mode === 'volume' ? volumeValue : gaugeValue)) || ''),
       gaugeValue,
       volumeValue,
       activeGauge,
@@ -1060,8 +1088,8 @@ function resetTm2UiState(options={}){
   state.auditOpen = false;
   state.reasonOpen = false;
   state.shareOpen = false;
-  incomingV2Draft = null;
-  renderIncomingV2Draft();
+  manualVolumeBeforeCandidate = null;
+  clearIncomingV2Draft(false);
   state.lastReasonCandidates = [];
   state.lastCalcDetail = null;
   if(els.groupSelect) els.groupSelect.value = '';
@@ -1124,6 +1152,9 @@ function resolveTm2UiState(options={}){
 function applyTm2UiState(rawState, options={}){
   const saved = normalizeTm2UiState(rawState);
   if(!saved) return false;
+  const keepCandidateVolume = options.keepCandidateVolume === true
+    && manualVolumeBeforeCandidate !== null && saved.tankNo === state.selectedTankNo;
+  if(!keepCandidateVolume) manualVolumeBeforeCandidate = null;
   const groups = getGroups();
   const tankFromNumber = TM2_TANKS.find(tank => String(tank.tank_no) === String(saved.tankNo || '')) || null;
   const normalizedGroupKey = normalizeTankGroupLabel(saved.groupKey);
@@ -1137,7 +1168,7 @@ function applyTm2UiState(rawState, options={}){
   state.selectedTankNo = hasTank ? String(saved.tankNo || '') : '';
   els.tankSelect.value = state.selectedTankNo;
   if(typeof saved.gaugeValue === 'string') els.gaugeInput.value = saved.gaugeValue;
-  if(typeof saved.volumeValue === 'string') els.volumeInput.value = saved.volumeValue;
+  if(!keepCandidateVolume && typeof saved.volumeValue === 'string') els.volumeInput.value = saved.volumeValue;
   const resolvedGauge = Number(saved.activeGauge || saved.scrollTargetGauge || '');
   state.lastValidGauge = Number.isFinite(resolvedGauge) ? resolvedGauge : null;
   state.scrollTargetGauge = Number.isFinite(resolvedGauge) ? resolvedGauge : null;
@@ -1838,6 +1869,7 @@ function buildAuditInfo(tank){
     if(options.save !== false) saveTm2UiState();
   }
   function resetInputs(){
+    manualVolumeBeforeCandidate = null;
     els.gaugeInput.value = '';
     els.volumeInput.value = '';
     state.lastValidGauge = null;
@@ -2127,6 +2159,7 @@ function buildAuditInfo(tank){
     }
   });
   els.groupSelect.addEventListener('change', () => {
+    manualVolumeBeforeCandidate = null;
     state.selectedGroup = els.groupSelect.value;
     state.selectedTankNo = '';
     state.auditOpen = false;
@@ -2144,6 +2177,7 @@ function buildAuditInfo(tank){
     saveTm2UiState();
   });
   els.tankSelect.addEventListener('change', () => {
+    manualVolumeBeforeCandidate = null;
     state.selectedTankNo = els.tankSelect.value;
     state.auditOpen = false;
     state.reasonOpen = false;
@@ -2170,10 +2204,11 @@ function buildAuditInfo(tank){
     }
   }
   window.addEventListener('popstate', event => {
+    syncIncomingV2Draft();
     const urlState = getTm2StateFromUrl();
     const historyState = getTm2StateFromHistory(event.state);
     const nextState = urlState || historyState;
-    if(nextState) applyTm2UiState(nextState, {save:false, updateHistory:false});
+    if(nextState) applyTm2UiState(nextState, {save:false, updateHistory:false, keepCandidateVolume:true});
     else closeList({save:false, updateUrl:false});
   });
   window.captureTank2mmState = function(overrides={}){
@@ -2225,14 +2260,15 @@ function buildAuditInfo(tank){
   window.calculateRawVolume = calculateRawVolume;
   if(els.shareMemoInput) els.shareMemoInput.addEventListener('input', saveTm2ShareMemo);
   els.gaugeInput.addEventListener('input', () => { updateResult(); saveTm2UiState(); });
-  els.volumeInput.addEventListener('input', () => { updateResult(); saveTm2UiState(); });
+  els.volumeInput.addEventListener('input', () => {
+    manualVolumeBeforeCandidate = null;
+    updateResult();
+    saveTm2UiState();
+  });
   restoreTm2ShareMemo();
   populateGroups();
-  try{
-    const rawSessionDraft = tm2SessionGet(TM2_CANDIDATE_KEY);
-    incomingV2Draft = rawSessionDraft ? normalizeIncomingV2Draft(JSON.parse(rawSessionDraft)) : incomingV2Draft;
-  }catch{}
-  renderIncomingV2Draft();
+  syncIncomingV2Draft();
+  window.addEventListener('pageshow', syncIncomingV2Draft);
   updateInputAvailability();
   updateAuditView(null);
   renderReasonGrid([]);

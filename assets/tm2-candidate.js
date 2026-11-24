@@ -1,7 +1,7 @@
 (function(){
   'use strict';
 
-  const TM2_CANDIDATE_KEY = 'sakeCalc.htmlSplit.tm2Candidate.v2.session';
+  const TM2_CANDIDATE_KEY = window.SakeCalcTm2Draft.key;
   const $ = (id) => document.getElementById(id);
 
   function escapeHtml(value){
@@ -117,8 +117,7 @@
     }
     const num = Number(value);
     if(!Number.isFinite(num)) return '';
-    const scale = 10 ** decimals;
-    return (Math.trunc(num * scale) / scale).toFixed(decimals);
+    return window.SakeCalcNumber.truncateFixed(num, decimals);
   }
   function formatCandidateLiterDisplay(value){
     const text = formatLiterTruncatedText(value, 2);
@@ -240,7 +239,12 @@
   }
 
   function clearDraft(){
-    try{ sessionStorage.removeItem(TM2_CANDIDATE_KEY); }catch(_err){}
+    try{
+      sessionStorage.removeItem(TM2_CANDIDATE_KEY);
+    }catch(_err){
+      setMessage('候補を消せませんでした。端末の保存設定を確認してください。', true);
+      return;
+    }
     render();
     setMessage('2mm表候補の一時候補を消しました。');
   }
@@ -250,6 +254,8 @@
     const clear = $('tm2-candidate-clear');
     if(clear) clear.addEventListener('click', clearDraft);
   });
+
+  window.addEventListener('pageshow', render);
 
   window.SakeCalcTm2Candidate = { render, clearDraft, _readDraft:readDraft };
 })();

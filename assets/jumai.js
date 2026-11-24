@@ -6,9 +6,8 @@
 
   function truncateFixed(value, digits){
     const number = Number(value);
-    const scale = 10 ** digits;
     if(!Number.isFinite(number)) return '';
-    return (Math.trunc(number * scale) / scale).toFixed(digits);
+    return window.SakeCalcNumber.truncateFixed(number, digits);
   }
 
   function saveInputs(){

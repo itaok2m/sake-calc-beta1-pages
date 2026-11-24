@@ -85,8 +85,7 @@
   function fixed(value, decimals){
     const n = asNumber(value);
     if(n === null) return '—';
-    const scale = 10 ** decimals;
-    return (Math.trunc(n * scale) / scale).toFixed(decimals);
+    return window.SakeCalcNumber.truncateFixed(n, decimals);
   }
 
   function almostSame(a, b){
