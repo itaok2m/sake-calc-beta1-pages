@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f4257">
+  <title>仕込配合・歩合計算 / 日本酒醸造 計算ツール</title>
+  <link rel="stylesheet" href="./assets/common.css?v=20260516dark1">
+  <link rel="stylesheet" href="./assets/brew-plan.css">
+</head>
+<body>
+  <div class="tool-nav">
+    <a class="back-btn" href="./beta.html">← 試作・β版へ戻る</a>
+    <div class="tool-nav-place"><span class="tool-nav-title">仕込配合・歩合計算</span></div>
+  </div>
+  <main class="tool-body brew">
+    <header class="screen-lead">
+      <h1>仕込配合・歩合計算</h1>
+      <p>総米と配合の系統を選び、仕込ごとの米と汲水を調整します。</p>
+    </header>
+    <div class="wrapper">
+    <section class="group brew-panel brew-setup" aria-labelledby="plan-heading">
+      <h2 class="group-title" id="plan-heading">今回の仕込</h2>
+      <div class="brew-fields brew-main-fields">
+        <label for="brew-total">仕込総米（kg・四段米込み）
+          <input id="brew-total" type="number" min="1" max="1000000" step="1" inputmode="numeric" value="1305">
+        </label>
+        <label for="brew-family">配合の系統
+          <select id="brew-family">
+            <optgroup label="自蔵の系統別配合">
+              <option value="ordinary">普通酒系（本醸造を含む）</option>
+              <option value="ginjo">吟醸系</option>
+              <option value="junmai" selected>純米系</option>
+              <option value="daiginjo">大吟醸系</option>
+            </optgroup>
+            <optgroup label="酒造本の目安から試算" id="brew-book-options"></optgroup>
+            <option value="individual">個別配合（自蔵・酒造本・他蔵など）</option>
+          </select>
+        </label>
+        <label id="brew-individual" for="brew-profile" hidden>個別の基準配合
+          <select id="brew-profile"></select>
+        </label>
+      </div>
+      <label class="brew-check"><input id="brew-fourth-enabled" type="checkbox" aria-controls="brew-row-4 brew-fourth-fields">四段を予定する</label>
+      <p class="brew-note" id="brew-fourth-fields" hidden>作業表の四段の行に、確保する米と汲水を入力します。四段米は掛米に含めます。水だけなら四段米は0 kgです。</p>
+      <p class="brew-note" id="brew-profile-note"></p>
+      <button class="back-btn" type="button" id="brew-apply-fourth" hidden></button>
+      <details class="common-info-toggle brew-disclosure">
+        <summary>初期配合の根拠を見る</summary>
+        <div class="brew-disclosure-body">
+          <p id="brew-source-note"></p>
+          <table id="brew-original-table" class="brew-compare"><caption>原資料の数量</caption>
+            <thead><tr><th>仕込区分</th><th>総米 kg</th><th>掛米 kg</th><th>麹米 kg</th><th>汲水 L</th></tr></thead>
+            <tbody id="brew-source-rows"></tbody>
+          </table>
+          <p class="brew-note">留までの米を保って四段米を別仕込に回す場合は、仕込総米と四段米を同じ量だけ減らします。</p>
+          <table class="brew-compare"><caption>留までの総米100 kgあたり</caption>
+            <thead><tr><th scope="col">仕込区分</th><th scope="col">総米 kg</th><th scope="col">掛米 kg</th><th scope="col">麹米 kg</th><th scope="col">汲水 L</th></tr></thead>
+            <tbody id="brew-basis-rows"></tbody>
+          </table>
+          <p id="brew-source-extra"></p><p class="brew-note" id="brew-fourth-source" hidden></p>
+          <a id="brew-source-link" target="_blank" rel="noopener">出典を開く</a>
+        </div>
+      </details>
+    </section>
+    <section class="group brew-panel" id="brew-practical" aria-labelledby="brew-work-title">
+      <h2 class="group-title" id="brew-work-title" tabindex="-1">作業用の仕込配合</h2>
+      <div class="brew-options">
+        <label class="brew-check"><input id="brew-show-exact" type="checkbox">配合どおりの量と差を併記</label>
+      </div>
+      <p class="brew-note">米は1 kg、汲水は1 L単位で編集できます。行の「振替」を選ぶと、その行の総米を保って掛米と麹米を振り替えます。</p>
+      <p class="brew-note">全体比の基準は仕込総米（四段込み）、区分比の基準はその行の総米です。手入力した汲水はL数を固定します。</p>
+      <p id="brew-share-total" class="brew-balance-status" role="status" aria-atomic="true"></p>
+      <p id="brew-adoption" class="brew-note" role="status" hidden></p>
+      <div id="brew-work-summary" class="brew-note">
+        <div id="brew-work-main"></div>
+        <div id="brew-work-all" hidden></div>
+      </div>
+      <p id="brew-error" class="err" role="alert" hidden></p>
+      <table id="brew-work-table" class="brew-compare brew-work-table" aria-labelledby="brew-work-title">
+        <thead><tr><th scope="col">仕込区分</th><th scope="col">総米<br>kg</th><th scope="col">掛米<br>kg</th><th scope="col">麹米<br>kg</th><th scope="col">汲水<br>L</th></tr></thead>
+      </table>
+      <p class="brew-note" id="brew-diff-note" hidden>配合との差は作業量から配合どおりの量を引いた値です。歩合の差はポイント（pt）です。初期案から数量が動いた行には、初期案と手調整の増減も表示します。</p>
+      <div class="brew-actions">
+        <button class="back-btn" id="brew-balance" type="button">残量を留の掛米で調整</button>
+        <button class="back-btn reset-btn" id="brew-reset" type="button">手調整を初期案に戻す</button>
+        <a class="brew-jump" href="#wash-heading">10 kg洗米案を見比べる ↓</a>
+      </div>
+      <p class="brew-note">仕込総米・系統を変えても、作業表の手入力や採用した洗米案を引き継ぎます。</p>
+      <details class="common-info-toggle brew-disclosure" id="brew-book-guide">
+        <summary>作業用の配合を酒造本の目安と見比べる</summary>
+        <div class="brew-disclosure-body">
+          <p id="brew-guide-basis" class="brew-guide-basis"></p>
+          <table class="brew-compare brew-book-table">
+            <caption>酒母から留添まで</caption>
+            <thead><tr><th scope="col">歩合</th><th scope="col">作業用</th><th scope="col">資料の目安</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">酒母総米 ÷ 留までの総米</th><td id="brew-guide-moto"></td><td><small>第6章</small>7％（高温糖化は約6％）<small>第VII-4表</small>7〜8％</td></tr>
+              <tr><th scope="row">麹米 ÷ 留までの総米</th><td id="brew-guide-koji"></td><td><small>第6章</small>20〜22％<small>第VII-4表</small>20〜23％（本文の標準は22〜23％）</td></tr>
+              <tr><th scope="row">汲水 ÷ 留までの総米</th><td id="brew-guide-water"></td><td><small>両資料</small>120〜130％<small>第6章</small>標準125％<br>高級酒の例は130〜145％</td></tr>
+            </tbody>
+          </table>
+          <table class="brew-compare brew-book-table">
+            <caption>各仕込の割麹と汲水歩合（第6章）</caption>
+            <thead><tr><th scope="col">仕込区分</th><th scope="col">割麹<br>麹米 ÷ 掛米</th><th scope="col">汲水歩合<br>汲水 ÷ 区分の総米</th></tr></thead>
+            <tbody id="brew-guide-stages"></tbody>
+          </table>
+          <p class="brew-note">5割麹は掛米10 kgに麹米5 kg。区分の総米15 kgに対する麹歩合は33.33％です。</p>
+          <p class="brew-note">書籍では、留までの麹歩合が20％を下回ると蒸米の溶解・糖化に影響することがあるとしています。麹を多くすると蒸米の溶解は進みますが、麹自身は溶けにくく、酒化率が上がるとは限りません。</p>
+          <table class="brew-compare brew-book-table">
+            <caption>三段仕込みの配合基準（第VII-4表）</caption>
+            <thead><tr><th scope="col">仕込区分</th><th scope="col">区分の総米<br>÷ 留までの総米</th><th scope="col">麹米<br>÷ 区分の総米</th><th scope="col">汲水<br>÷ 区分の総米</th></tr></thead>
+            <tbody id="brew-three-stage-guide"></tbody>
+          </table>
+          <p class="brew-note">上段の太字は作業用、下段は第VII-4表の目安です。留の「残量」は、留までの総米・麹米・汲水それぞれの予定量から酒母・添・仲の分を引いた量です。</p>
+          <p class="brew-note">出典　酒造本 第6章「醪」95〜96頁、第VII章「醪」235〜237頁。どちらも酒母〜留添の米・汲水で比較し、四段とその他の水は別計上です。</p>
+        </div>
+      </details>
+    </section>
+    <section class="group brew-panel" aria-labelledby="wash-heading">
+      <details id="brew-wash-fold" class="common-info-toggle brew-disclosure"><summary id="wash-heading">10 kg洗米案を見比べる</summary><div class="brew-disclosure-body">
+      <p class="brew-note">選んだ配合を今回の総米に換算し、酒母・初添・仲添・留添の米の配分、麹歩合、汲水歩合と、留までの麹・汲水歩合が近い案を比較します。麹米を指定した欄には、その量を入れます。</p>
+      <details class="common-info-toggle brew-disclosure">
+        <summary>候補の選び方</summary>
+        <p class="brew-note">元の掛米・麹米に近い10 kg刻みの組み合わせを調べ、各仕込の米の配分・麹歩合・汲水歩合に加え、留までの麹歩合・汲水歩合の差を見て候補を選びます。留までの汲水量を保つ案では、各仕込の水を同じ倍率で調整したあと、1 L単位で全体を合わせます。</p>
+      </details>
+      <div id="brew-stages" class="brew-grid brew-settings"></div>
+      <p id="brew-wash-error" class="err" role="alert" hidden></p>
+      <div id="brew-results">
+        <p class="brew-note" id="brew-carry"></p>
+        <div class="brew-options">
+          <button type="button" class="back-btn" id="brew-adopt-stage">各仕込の汲水歩合に合わせる案を採用</button>
+          <button type="button" class="back-btn" id="brew-adopt-total">留までの汲水量を保つ案を採用</button>
+        </div>
+        <p class="brew-note" id="brew-same-wash" hidden>二つの案は同じ数量です。</p>
+        <p class="brew-note" id="brew-wash-overwrite" hidden>採用すると酒母〜留添の作業量を表の数字に入れ替えます。四段とその他の水は引き継ぎます。</p>
+        <table class="brew-compare brew-wash-table" aria-label="10 kg洗米案と配合どおりの量">
+          <thead><tr><th scope="col">仕込区分</th><th scope="col">配合どおり</th><th scope="col">区分の汲水歩合に合わせる案</th><th id="brew-wash-total-heading" scope="col">留までの汲水量を保つ案</th></tr></thead>
+          <tbody id="brew-wash-rows"></tbody>
+        </table>
+      </div>
+      </div></details>
+    </section>
+    <section class="group brew-panel" aria-labelledby="compare-heading">
+      <h2 class="group-title" id="compare-heading">基準配合を比較</h2>
+      <div class="brew-fields">
+        <label>基準 A<select id="brew-compare-a"></select></label>
+        <label>比較 B<select id="brew-compare-b"></select></label>
+      </div>
+      <p class="brew-note">原表の歩合を比較します。差は B − A（ポイント）。資料にない指標は「—」で表示します。</p>
+      <table class="brew-compare" aria-label="主な配合差">
+        <thead><tr><th scope="col">指標</th><th scope="col">基準 A</th><th scope="col">比較 B</th><th scope="col">差</th></tr></thead>
+        <tbody id="brew-compare-summary"></tbody>
+      </table>
+      <details class="common-info-toggle brew-disclosure" id="brew-compare-details">
+        <summary>工程別・その他の比率を見る</summary>
+        <div id="brew-compare-body" class="brew-disclosure-body brew-grid"></div>
+      </details>
+    </section>
+    </div>
+  </main>
+  <script src="./data/brew-profiles.js" defer></script>
+  <script src="./assets/brew-plan.js" defer></script>
+  <script src="./assets/theme.js?v=20260516dark1" defer></script>
+</body>
+</html>
